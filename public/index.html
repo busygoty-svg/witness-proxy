@@ -1,0 +1,492 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Witness Proxy — AI Compliance Proxy, Audit Ledger & Evidence Pack</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen font-sans">
+  <!-- Top Bar -->
+  <header class="border-b border-slate-800 bg-slate-900/90 sticky top-0 z-20">
+    <div class="max-w-7xl mx-auto px-6 py-4 flex flex-wrap items-center justify-between gap-4">
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-lg bg-emerald-500/20 border border-emerald-500/40 flex items-center justify-center text-emerald-400 font-bold">WP</div>
+        <div>
+          <h1 class="font-bold text-lg tracking-tight">Witness Proxy</h1>
+          <p id="orgSubtitle" class="text-xs text-slate-400">Initializing workspace...</p>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2">
+        <button onclick="openOnboardingModal()" class="px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200">
+          + New Workspace
+        </button>
+        <button onclick="verifyChain()" class="px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-800 hover:bg-slate-700 border border-slate-700 text-emerald-400">
+          Verify Hash Chain
+        </button>
+        <button onclick="openEvidenceModal()" class="px-4 py-1.5 rounded-lg text-xs font-semibold bg-emerald-500 hover:bg-emerald-400 text-slate-950">
+          Export Vendor Evidence Pack
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-7xl mx-auto px-6 py-8 space-y-8">
+    <!-- Status Banner -->
+    <div id="statusBanner" class="hidden rounded-xl p-4 text-sm border"></div>
+
+    <!-- Live KPI Row -->
+    <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div class="bg-slate-900 border border-slate-800 rounded-xl p-5">
+        <div class="text-xs uppercase tracking-wider text-slate-400">Total Governed Calls</div>
+        <div id="kpiTotal" class="text-3xl font-bold mt-2">0</div>
+      </div>
+      <div class="bg-slate-900 border border-slate-800 rounded-xl p-5">
+        <div class="text-xs uppercase tracking-wider text-slate-400">PII & Secrets Intercepted</div>
+        <div id="kpiPii" class="text-3xl font-bold mt-2 text-amber-400">0</div>
+      </div>
+      <div class="bg-slate-900 border border-slate-800 rounded-xl p-5">
+        <div class="text-xs uppercase tracking-wider text-slate-400">Pending Human Sign-Off</div>
+        <div id="kpiPending" class="text-3xl font-bold mt-2 text-sky-400">0</div>
+      </div>
+      <div class="bg-slate-900 border border-slate-800 rounded-xl p-5">
+        <div class="text-xs uppercase tracking-wider text-slate-400">Registered AI Systems</div>
+        <div id="kpiSystems" class="text-3xl font-bold mt-2 text-emerald-400">0</div>
+      </div>
+    </section>
+
+    <!-- Live Gateway Console -->
+    <section class="bg-slate-900 border border-slate-800 rounded-xl p-6">
+      <div class="mb-4">
+        <h2 class="text-base font-semibold">Live Gateway Test Console (<code class="text-emerald-400 text-xs">POST /v1/chat/completions</code>)</h2>
+        <p class="text-xs text-slate-400">Send a prompt with sample PII or API keys through your workspace proxy key to test live redaction, hard 422 blocking, and hash chaining.</p>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <div>
+          <label class="block text-xs text-slate-400 mb-1">Active Proxy Key</label>
+          <select id="simKeySelect" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm"></select>
+        </div>
+        <div class="md:col-span-2">
+          <label class="block text-xs text-slate-400 mb-1">Test Prompt</label>
+          <div class="flex gap-2">
+            <input id="simPrompt" type="text" value="Follow up with Sarah Jenkins at sarah@acme.io or 415-555-0192 (SSN 123-45-6789)" class="flex-1 bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-sm" />
+            <button id="sendTestBtn" onclick="sendTestCall()" class="px-4 py-2 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 font-semibold text-sm whitespace-nowrap">
+              Send Governed Call
+            </button>
+          </div>
+        </div>
+      </div>
+      <pre id="simResponse" class="hidden mt-4 bg-slate-950 border border-slate-800 rounded-lg p-3 text-xs text-slate-300 overflow-x-auto"></pre>
+    </section>
+
+    <!-- Audit Log & Human-in-the-Loop Queue -->
+    <section class="bg-slate-900 border border-slate-800 rounded-xl p-6">
+      <div class="flex items-center justify-between mb-4">
+        <h2 class="text-base font-semibold">Tamper-Evident Audit Ledger & Human Sign-Off Queue</h2>
+        <button onclick="loadWorkspace()" class="text-xs text-slate-400 hover:text-white">Refresh</button>
+      </div>
+      <div class="overflow-x-auto">
+        <table class="w-full text-left text-xs">
+          <thead class="border-b border-slate-800 text-slate-400 uppercase">
+            <tr>
+              <th class="py-3 pr-4">System / Model</th>
+              <th class="py-3 pr-4">Redacted Prompt & Output</th>
+              <th class="py-3 pr-4">Flags</th>
+              <th class="py-3 pr-4">Status / Oversight</th>
+              <th class="py-3">SHA-256 Chain Hash</th>
+            </tr>
+          </thead>
+          <tbody id="logsTableBody" class="divide-y divide-slate-800/70"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- AI Systems Register + Add System Form -->
+    <section class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+      <div class="lg:col-span-2 bg-slate-900 border border-slate-800 rounded-xl p-6">
+        <h2 class="text-base font-semibold mb-4">AI Systems Register (EU AI Act & Subprocessor Inventory)</h2>
+        <div id="systemsList" class="space-y-3"></div>
+      </div>
+
+      <div class="bg-slate-900 border border-slate-800 rounded-xl p-6">
+        <h2 class="text-base font-semibold mb-4">Register New AI System</h2>
+        <form id="addSystemForm" onsubmit="createSystem(event)" class="space-y-3 text-xs">
+          <input required name="system_name" placeholder="System Name (e.g., Sales Email Assistant)" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2" />
+          <div class="grid grid-cols-2 gap-2">
+            <input required name="vendor" placeholder="Vendor (e.g., OpenAI)" class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-2" />
+            <select name="upstream_provider" class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-2">
+              <option value="openai">Gateway: OpenAI</option>
+              <option value="anthropic">Gateway: Anthropic</option>
+              <option value="gemini">Gateway: Gemini</option>
+            </select>
+          </div>
+          <input required name="use_case_purpose" placeholder="Intended purpose / workflow" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2" />
+          <div class="grid grid-cols-2 gap-2">
+            <select name="risk_tier" class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-2">
+              <option value="minimal">Risk: Minimal</option>
+              <option value="limited" selected>Risk: Limited (Art. 50)</option>
+              <option value="high">Risk: High (Annex III)</option>
+            </select>
+            <select name="pii_policy" class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-2">
+              <option value="redact" selected>PII: Auto-Redact</option>
+              <option value="block">PII: Hard Block (422)</option>
+              <option value="allow">PII: Allow</option>
+            </select>
+          </div>
+          <input required name="owner_name" placeholder="Internal Accountable Owner" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2" />
+          <label class="flex items-center gap-2 text-slate-300 pt-1">
+            <input type="checkbox" name="require_human_approval" class="rounded bg-slate-950 border-slate-700" />
+            Require Human-in-the-Loop sign-off before release
+          </label>
+          <button type="submit" class="w-full py-2.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold">
+            Register System & Issue Proxy Key
+          </button>
+        </form>
+      </div>
+    </section>
+  </main>
+
+  <!-- Self-Serve Beta Onboarding Modal -->
+  <div id="onboardingModal" class="hidden fixed inset-0 bg-black/85 z-40 flex items-center justify-center p-4">
+    <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-md w-full p-6 space-y-4">
+      <div>
+        <span class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-500/20 text-emerald-300">PUBLIC BETA</span>
+        <h3 class="text-lg font-bold text-white mt-2">Launch Your Witness Proxy Workspace</h3>
+        <p class="text-xs text-slate-400 mt-1 leading-relaxed">
+          Drop-in AI compliance proxy & tamper-evident audit ledger for teams and agencies. Automatically masks or blocks customer PII before it hits OpenAI, Anthropic, or Gemini, seals audit records, and exports a ready-to-send Vendor Security Evidence Pack.
+        </p>
+      </div>
+
+      <form onsubmit="createWorkspace(event)" class="space-y-3 text-xs">
+        <div>
+          <label class="block text-slate-300 mb-1">Company or Agency Name</label>
+          <input required name="name" placeholder="e.g., Apex AI Solutions" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2.5 text-sm" />
+        </div>
+        <div>
+          <label class="block text-slate-300 mb-1">Compliance Owner Email</label>
+          <input required type="email" name="compliance_owner_email" placeholder="you@company.com" class="w-full bg-slate-950 border border-slate-700 rounded-lg px-3 py-2.5 text-sm" />
+        </div>
+        <button id="createWsBtn" type="submit" class="w-full py-2.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-sm">
+          Create My Workspace
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Vendor Security Evidence Pack Modal -->
+  <div id="evidenceModal" class="hidden fixed inset-0 bg-black/80 z-30 flex items-center justify-center p-4">
+    <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-3xl w-full max-h-[85vh] flex flex-col">
+      <div class="p-5 border-b border-slate-800 flex items-center justify-between">
+        <h3 class="font-bold text-base">Witness Proxy — Enterprise AI Vendor Security & Compliance Pack</h3>
+        <div class="flex gap-2">
+          <button onclick="downloadEvidenceJson()" class="px-3 py-1.5 rounded-lg bg-emerald-500 text-slate-950 text-xs font-semibold">Download JSON</button>
+          <button onclick="window.print()" class="px-3 py-1.5 rounded-lg bg-slate-800 text-xs">Print / Save PDF</button>
+          <button onclick="closeEvidenceModal()" class="px-3 py-1.5 rounded-lg bg-slate-800 text-xs">Close</button>
+        </div>
+      </div>
+      <div id="evidenceBody" class="p-6 overflow-y-auto space-y-4 text-xs"></div>
+    </div>
+  </div>
+
+  <script>
+    let currentOrgId = null;
+    let currentReviewerEmail = 'owner@workspace.local';
+    let latestEvidencePack = null;
+
+    function escapeHtml(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function showBanner(msg, type = 'info') {
+      const el = document.getElementById('statusBanner');
+      el.className = 'rounded-xl p-4 text-sm border ' + (
+        type === 'error'
+          ? 'bg-rose-950/60 border-rose-700 text-rose-200'
+          : 'bg-emerald-950/60 border-emerald-700 text-emerald-200'
+      );
+      el.textContent = msg;
+      el.classList.remove('hidden');
+    }
+
+    function openOnboardingModal() {
+      document.getElementById('onboardingModal').classList.remove('hidden');
+    }
+
+    function closeOnboardingModal() {
+      document.getElementById('onboardingModal').classList.add('hidden');
+    }
+
+    function populateTesterKeys(redactKey, blockKey) {
+      const sel = document.getElementById('simKeySelect');
+      sel.innerHTML = '';
+      if (redactKey) {
+        const opt1 = document.createElement('option');
+        opt1.value = redactKey;
+        opt1.textContent = `${redactKey} (Auto-Redact PII)`;
+        sel.appendChild(opt1);
+      }
+      if (blockKey) {
+        const opt2 = document.createElement('option');
+        opt2.value = blockKey;
+        opt2.textContent = `${blockKey} (Strict Block + Human Gate)`;
+        sel.appendChild(opt2);
+      }
+    }
+
+    async function init() {
+      const params = new URLSearchParams(window.location.search);
+      const savedOrgId = params.get('org') || localStorage.getItem('witness_org_id');
+      const savedRedactKey = localStorage.getItem(`witness_red_${savedOrgId}`);
+      const savedBlockKey = localStorage.getItem(`witness_blk_${savedOrgId}`);
+
+      if (savedOrgId) {
+        currentOrgId = savedOrgId;
+        if (savedRedactKey || savedBlockKey) {
+          populateTesterKeys(savedRedactKey, savedBlockKey);
+        }
+        const loaded = await loadWorkspace();
+        if (loaded) return;
+      }
+
+      openOnboardingModal();
+    }
+
+    async function createWorkspace(e) {
+      e.preventDefault();
+      const btn = document.getElementById('createWsBtn');
+      btn.disabled = true;
+      btn.textContent = 'Provisioning...';
+
+      try {
+        const fd = new FormData(e.target);
+        const payload = Object.fromEntries(fd.entries());
+
+        const res = await fetch('/api/workspaces', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        const data = await res.json();
+
+        if (!res.ok) {
+          showBanner(data.error || 'Could not create workspace.', 'error');
+          return;
+        }
+
+        currentOrgId = data.organization.id;
+        const { redact_key, block_key } = data.starter_keys;
+
+        localStorage.setItem('witness_org_id', currentOrgId);
+        localStorage.setItem(`witness_red_${currentOrgId}`, redact_key);
+        localStorage.setItem(`witness_blk_${currentOrgId}`, block_key);
+
+        window.history.replaceState({}, '', `${window.location.pathname}?org=${currentOrgId}`);
+
+        populateTesterKeys(redact_key, block_key);
+        closeOnboardingModal();
+        showBanner(`Workspace "${data.organization.name}" is live! Your unique Witness Proxy keys are loaded below.`);
+        await loadWorkspace();
+      } catch (err) {
+        showBanner('Network error creating workspace. Please try again.', 'error');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Create My Workspace';
+      }
+    }
+
+    async function loadWorkspace() {
+      if (!currentOrgId) return false;
+      const res = await fetch(`/api/workspace/${currentOrgId}`);
+      if (!res.ok) return false;
+
+      const data = await res.json();
+      const { organization, systems, logs } = data;
+      currentReviewerEmail = organization.compliance_owner_email;
+
+      document.getElementById('orgSubtitle').textContent =
+        `${organization.name} • ${organization.plan_tier.toUpperCase()} Beta • Retention: ${organization.retention_days} days`;
+
+      const piiCount = logs.filter((l) => (l.pii_flags || []).length > 0).length;
+      const pendingCount = logs.filter((l) => l.review_status === 'pending').length;
+
+      document.getElementById('kpiTotal').textContent = logs.length;
+      document.getElementById('kpiPii').textContent = piiCount;
+      document.getElementById('kpiPending').textContent = pendingCount;
+      document.getElementById('kpiSystems').textContent = systems.length;
+
+      const tbody = document.getElementById('logsTableBody');
+      tbody.innerHTML = logs.map((log) => {
+        const rawPrompt = (log.redacted_prompt || []).map((m) => m.content).join(' ');
+        const safePrompt = escapeHtml(rawPrompt);
+        const safeResponse = escapeHtml(log.redacted_response);
+        const safeSystem = escapeHtml(log.system_name);
+
+        const flagsHtml = (log.pii_flags || []).length
+          ? log.pii_flags.map((f) => `<span class="px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 mr-1">${escapeHtml(f)}</span>`).join('')
+          : '<span class="text-slate-500">Clean</span>';
+
+        let statusHtml = `<span class="px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300">${escapeHtml(log.review_status)}</span>`;
+        if (log.review_status === 'rejected') {
+          statusHtml = `<span class="px-2 py-0.5 rounded bg-rose-500/20 text-rose-300">blocked / rejected</span>`;
+        } else if (log.review_status === 'pending') {
+          statusHtml = `
+            <div class="flex items-center gap-1.5">
+              <button onclick="reviewLog('${escapeHtml(log.id)}', 'approved')" class="px-2 py-1 rounded bg-emerald-500 text-slate-950 font-semibold">Approve</button>
+              <button onclick="reviewLog('${escapeHtml(log.id)}', 'rejected')" class="px-2 py-1 rounded bg-rose-500 text-white font-semibold">Reject</button>
+            </div>`;
+        } else if (log.reviewed_by) {
+          statusHtml += `<div class="text-[11px] text-slate-400 mt-1">by ${escapeHtml(log.reviewed_by)}</div>`;
+        }
+
+        return `
+          <tr>
+            <td class="py-3 pr-4 align-top">
+              <div class="font-semibold text-slate-200">${safeSystem}</div>
+              <div class="text-slate-400">${escapeHtml(log.upstream_provider)} / ${escapeHtml(log.model_requested)} (${Number(log.latency_ms)}ms)</div>
+            </td>
+            <td class="py-3 pr-4 align-top max-w-md">
+              <div class="text-slate-300 truncate" title="${safePrompt}">In: ${safePrompt}</div>
+              <div class="text-slate-400 truncate mt-0.5" title="${safeResponse}">Out: ${safeResponse}</div>
+            </td>
+            <td class="py-3 pr-4 align-top">${flagsHtml}</td>
+            <td class="py-3 pr-4 align-top">${statusHtml}</td>
+            <td class="py-3 align-top font-mono text-[11px] text-slate-400">${escapeHtml(log.record_hash.slice(0, 16))}...</td>
+          </tr>`;
+      }).join('');
+
+      document.getElementById('systemsList').innerHTML = systems.map((s) => `
+        <div class="bg-slate-950 border border-slate-800 rounded-lg p-4 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <div class="font-semibold text-sm text-white">${escapeHtml(s.system_name)} <span class="text-xs font-normal text-slate-400">(${escapeHtml(s.vendor)})</span></div>
+            <div class="text-xs text-slate-400 mt-0.5">${escapeHtml(s.use_case_purpose)} • Owner: ${escapeHtml(s.owner_name)}</div>
+          </div>
+          <div class="flex items-center gap-2 text-xs">
+            <span class="px-2.5 py-1 rounded bg-slate-800 text-slate-200">Risk: ${escapeHtml(s.risk_tier)}</span>
+            <span class="px-2.5 py-1 rounded bg-slate-800 text-amber-300">PII: ${escapeHtml(s.pii_policy)}</span>
+            ${s.require_human_approval ? '<span class="px-2.5 py-1 rounded bg-sky-500/20 text-sky-300">HITL Gate</span>' : ''}
+          </div>
+        </div>
+      `).join('');
+
+      return true;
+    }
+
+    async function sendTestCall() {
+      const btn = document.getElementById('sendTestBtn');
+      const key = document.getElementById('simKeySelect').value;
+      const content = document.getElementById('simPrompt').value;
+      const outEl = document.getElementById('simResponse');
+
+      if (!key) {
+        showBanner('Create a workspace or register an AI system first to generate a proxy key.', 'error');
+        return;
+      }
+
+      btn.disabled = true;
+      btn.textContent = 'Sending...';
+      try {
+        const res = await fetch('/v1/chat/completions', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'x-witness-key': key },
+          body: JSON.stringify({ model: 'gpt-4o-mini', messages: [{ role: 'user', content }] })
+        });
+        const data = await res.json();
+        outEl.textContent = `HTTP ${res.status} | x-witness-hash: ${res.headers.get('x-witness-hash') || 'n/a'}\n` + JSON.stringify(data, null, 2);
+        outEl.classList.remove('hidden');
+        await loadWorkspace();
+      } catch (err) {
+        showBanner('Failed to reach Witness Proxy gateway.', 'error');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Send Governed Call';
+      }
+    }
+
+    async function reviewLog(logId, decision) {
+      await fetch(`/api/logs/${logId}/review`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ decision, reviewerEmail: currentReviewerEmail, notes: 'Verified in Witness Proxy console' })
+      });
+      showBanner(`Audit record marked as ${decision.toUpperCase()} by ${currentReviewerEmail}.`);
+      await loadWorkspace();
+    }
+
+    async function verifyChain() {
+      const res = await fetch(`/api/workspace/${currentOrgId}/verify-chain`).then((r) => r.json());
+      if (res.valid) {
+        showBanner(`Cryptographic Chain Verified: ${res.checked_records} records intact. Latest SHA-256: ${res.latest_hash.slice(0, 20)}...`);
+      } else {
+        showBanner(`Chain Verification Alert at record ${res.broken_at_id}: ${res.reason}`, 'error');
+      }
+    }
+
+    async function createSystem(e) {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      const payload = Object.fromEntries(fd.entries());
+      payload.require_human_approval = fd.get('require_human_approval') === 'on';
+
+      const res = await fetch(`/api/workspace/${currentOrgId}/systems`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      const data = await res.json();
+      if (data.generated_raw_key) {
+        const sel = document.getElementById('simKeySelect');
+        const opt = document.createElement('option');
+        opt.value = data.generated_raw_key;
+        opt.textContent = `${data.generated_raw_key} (${payload.system_name})`;
+        sel.prepend(opt);
+        sel.value = data.generated_raw_key;
+        showBanner(`Registered "${payload.system_name}" and issued Witness Proxy key: ${data.generated_raw_key}`);
+        e.target.reset();
+        await loadWorkspace();
+      }
+    }
+
+    async function openEvidenceModal() {
+      latestEvidencePack = await fetch(`/api/evidence-pack/${currentOrgId}`).then((r) => r.json());
+      const body = document.getElementById('evidenceBody');
+      body.innerHTML = `
+        <div class="bg-slate-950 border border-slate-800 rounded-lg p-4">
+          <div class="font-semibold text-emerald-400">Organization: ${escapeHtml(latestEvidencePack.organization.name)}</div>
+          <div class="text-slate-400 mt-1">Generated: ${escapeHtml(latestEvidencePack.generated_at)} • Compliance Owner: ${escapeHtml(latestEvidencePack.organization.compliance_owner_email)}</div>
+        </div>
+        <div class="space-y-3">
+          ${latestEvidencePack.questionnaire_answers.map((qa) => `
+            <div class="bg-slate-950 border border-slate-800 rounded-lg p-4">
+              <div class="font-semibold text-slate-200">${escapeHtml(qa.question)}</div>
+              <div class="text-slate-300 mt-1.5 leading-relaxed">${escapeHtml(qa.answer)}</div>
+            </div>
+          `).join('')}
+        </div>
+      `;
+      document.getElementById('evidenceModal').classList.remove('hidden');
+    }
+
+    function closeEvidenceModal() {
+      document.getElementById('evidenceModal').classList.add('hidden');
+    }
+
+    function downloadEvidenceJson() {
+      if (!latestEvidencePack) return;
+      const blob = new Blob([JSON.stringify(latestEvidencePack, null, 2)], { type: 'application/json' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `witness-proxy-evidence-pack-${currentOrgId.slice(0, 8)}.json`;
+      a.click();
+    }
+
+    init();
+  </script>
+</body>
+</html>
